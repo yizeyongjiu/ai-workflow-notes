@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 360" role="img" aria-label="三个客户端共享项目文件和全局待确认项"><rect width="1080" height="360" rx="24" fill="#112738"/><g font-family="Segoe UI, Microsoft YaHei, sans-serif" text-anchor="middle">
+<rect x="52" y="32" width="296" height="66" rx="14" fill="#21435a"/><text x="200" y="74" font-weight="600" fill="white" font-size="25">Codex</text><path d="M200 98 V128 H540 V158 M540 128 H200 V98" stroke="#7de2cc" stroke-width="3" fill="none"/>
+<rect x="392" y="32" width="296" height="66" rx="14" fill="#21435a"/><text x="540" y="74" font-weight="600" fill="white" font-size="25">Antigravity</text><path d="M540 98 V128 H540 V158 M540 128 H540 V98" stroke="#7de2cc" stroke-width="3" fill="none"/>
+<rect x="732" y="32" width="296" height="66" rx="14" fill="#21435a"/><text x="880" y="74" font-weight="600" fill="white" font-size="25">DeepSeek Harness</text><path d="M880 98 V128 H540 V158 M540 128 H880 V98" stroke="#7de2cc" stroke-width="3" fill="none"/>
+<rect x="52" y="158" width="976" height="68" rx="14" fill="#86e1ca"/><text x="540" y="201" fill="#112738" font-size="26" font-weight="bold">同一工作区　·　由人选择下一位接手者</text>
+<text x="290" y="273" font-size="22" fill="#86e1ca">项目内独立</text><text x="290" y="315" fill="white" font-size="24">目标　进度　任务　交接</text>
+<text x="790" y="273" font-size="22" fill="#86e1ca">跨项目共享</text><text x="790" y="315" fill="white" font-size="24">偏好　决定　待确认事项</text>
+</g></svg>
