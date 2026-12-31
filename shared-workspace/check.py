@@ -50,11 +50,55 @@ with tempfile.TemporaryDirectory() as tmp:
     call(a, mem, "note", "DECISIONS", "bad", "", fail=True)
     k = call(a, mem, "ask", "PROFILE", "演示甲", "test").splitlines()[0]
     require(k in call(b, mem, "end"), "pending across projects")
-    for event in [
-        {"hook_event_name": "UserPromptSubmit"},
-        {"hookEventName": "PreInvocation"},
-    ]:
-        require(k in str(json.loads(call(a, mem, "hook", data=event))), str(event))
+
+    def ag(**fields):
+        data = {
+            "hookEventName": "PreInvocation",
+            "invocationNum": 0,
+            "cwd": str(a),
+            **fields,
+        }
+        return json.loads(call(a, mem, "hook", data=data))
+
+    first = ag()
+    reminder = call(a, mem, "pending")
+    require(
+        first == {"injectSteps": [{"systemMessage": {"systemMessage": reminder}}]},
+        "Antigravity nested message",
+    )
+    require(ag(invocationNum=1) == {}, "no repeated injection")
+    require(
+        ag(hookEventName="Stop", terminationReason="NO_TOOL_CALL") == {},
+        "Antigravity stop sync only",
+    )
+    require(ag(cwd=str(tmp)) == {}, "ignore outside workspace")
+    codex = json.loads(
+        call(a, mem, "hook", data={"hook_event_name": "UserPromptSubmit"})
+    )
+    require(
+        codex
+        == {
+            "hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit",
+                "additionalContext": reminder,
+            }
+        },
+        "Codex envelope",
+    )
+    records = [json.loads(line) for line in call(a, mem, "events").splitlines()]
+    require(
+        {(row["source"], row["event"], row["result"]) for row in records}
+        >= {
+            ("Antigravity", "PreInvocation", "inject"),
+            ("Antigravity", "PreInvocation", "skip"),
+            ("Codex", "UserPromptSubmit", "inject"),
+            ("Antigravity", "Stop", "sync"),
+            ("CLI", "begin", "sync"),
+        }
+        and "演示甲" not in str(records),
+        "event provenance and redaction",
+    )
+    require("PreInvocation" not in call(b, mem, "events"), "event isolation")
     stop = {"hook_event_name": "Stop"}
     require(
         json.loads(call(a, mem, "hook", data=stop))["decision"] == "block",
@@ -74,9 +118,15 @@ with tempfile.TemporaryDirectory() as tmp:
     k = call(a, mem, "ask", "PROFILE", "演示乙", "test").splitlines()[0]
     call(b, mem, "yes", k, "确认 " + k)
     require("演示乙" in profile.read_text("utf-8"), "accept")
+    require(ag() == {}, "empty queue")
     (a / "STATUS.md").write_text("phase 2", encoding="utf-8")
     call(a, mem, "end")
     require(call(a, mem, "history").count("交接或进度文件已更新") == 2, "progress sync")
+    call(a, mem, "end")
+    require(
+        call(a, mem, "history").count("交接或进度文件已更新") == 2,
+        "unchanged progress is skipped",
+    )
     with ThreadPoolExecutor(3) as pool:
         list(pool.map(lambda n: call(a, mem, "log", f"sample-{n}", "test"), range(6)))
     require(
@@ -84,4 +134,3 @@ with tempfile.TemporaryDirectory() as tmp:
         and "sample-" not in call(b, mem, "history"),
         "isolation and concurrent logs",
     )
-

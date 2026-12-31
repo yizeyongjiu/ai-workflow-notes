@@ -128,6 +128,32 @@ def run(args, cwd):
             "create table if not exists seen(pr primary key, signature, touched)"
         )
 
+        # The envelope identifies the protocol, not an authenticated caller.
+        db.execute(
+            "create table if not exists hook_events(id integer primary key, dt, pr, source, event, result)"
+        )
+        if mode == "events":
+            rows = db.execute(
+                "select dt,pr,source,event,result from hook_events where pr=? order by id desc limit 30",
+                (pr.name,),
+            )
+            return "\n".join(
+                json.dumps(
+                    dict(zip(("time", "project", "source", "event", "result"), row)),
+                    ensure_ascii=False,
+                )
+                for row in rows
+            )
+
+        def record(source, event, result):
+            db.execute(
+                "insert into hook_events(dt,pr,source,event,result) values(?,?,?,?,?)",
+                (stamp(), pr.name, source, event, result),
+            )
+            db.execute(
+                "delete from hook_events where id <= (select id from hook_events order by id desc limit 1 offset 2000)"
+            )
+
         def add(kind, target, v, src, state):
             v = check_text(v)
             src = check_text(src)
@@ -166,16 +192,27 @@ def run(args, cwd):
                 )
 
         if mode == "hook":
-            event = payload.get("hook_event_name", payload.get("hookEventName"))
-            if event == "PreInvocation" and payload.get("invocationNum", 0) != 0:
+            codex = "hook_event_name" in payload
+            event = payload.get("hook_event_name" if codex else "hookEventName")
+            if event not in (
+                ("UserPromptSubmit", "Stop") if codex else ("PreInvocation", "Stop")
+            ):
                 return "{}"
+
+            def finish(result, response=None):
+                record("Codex" if codex else "Antigravity", event, result)
+                return json.dumps(response or {})
+
+            if event == "PreInvocation" and payload.get("invocationNum", 0) != 0:
+                return finish("skip")
             if event == "Stop":
                 sync()
                 render(db, pr)
+                # Antigravity Stop has no final reply to check. Do not force another model call.
                 if (
-                    "hook_event_name" in payload
-                    and (not payload.get("stop_hook_active"))
-                    and (not payload.get("agent_id"))
+                    codex
+                    and not payload.get("stop_hook_active")
+                    and not payload.get("agent_id")
                 ):
                     missing = [
                         k
@@ -183,23 +220,24 @@ def run(args, cwd):
                         if k not in (payload.get("last_assistant_message") or "")
                     ]
                     if missing:
-                        return json.dumps({"decision": "block", "reason": msg(db)})
-                return "{}"
+                        return finish("block", {"decision": "block", "reason": msg(db)})
+                return finish("sync")
             t = msg(db)
             if not t:
-                return "{}"
-            if event == "UserPromptSubmit":
-                return json.dumps(
+                return finish("empty")
+            if codex:
+                return finish(
+                    "inject",
                     {
                         "hookSpecificOutput": {
                             "hookEventName": event,
                             "additionalContext": t,
                         }
-                    }
+                    },
                 )
-            if event == "PreInvocation":
-                return json.dumps({"injectSteps": [{"systemMessage": t}]})
-            return "{}"
+            return finish(
+                "inject", {"injectSteps": [{"systemMessage": {"systemMessage": t}}]}
+            )
         out = ""
         if mode == "log":
             if pr == R:
@@ -246,13 +284,14 @@ def run(args, cwd):
                 )
             )
         elif mode not in ["begin", "end", "pending"]:
-            raise ValueError("begin/end/log/note/ask/yes/no/pending/history")
+            raise ValueError("begin/end/log/note/ask/yes/no/pending/history/events")
         if mode != "pending":
             sync()
             render(db, pr)
+        if mode in ("begin", "end"):
+            record("CLI", mode, "sync")
         return (out + "\n" if out else "") + (msg(db) or "无待确认项")
 
 
 if __name__ == "__main__":
     print(run(sys.argv[1:] or ["begin"], Path.cwd()))
-
